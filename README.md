@@ -2,36 +2,96 @@
 
 > **Note:** This repository is a proof-of-concept / test case exploring deterministic LLM integration patterns.
 
-A local, production-oriented backend service demonstrating how to integrate Large Language Models (LLMs) safely and deterministically into classic backend architectures.
+A local, production-oriented backend service demonstrating how to integrate Large Language Models (LLMs) safely and predictably into classic backend architectures, built around a sample **e-commerce domain** (`customers`, `products`, `orders`).
 
 Instead of relying on heavy abstractions, this project focuses on core engineering patterns: **structured outputs**, **safe tool calling**, **full observability**, and **automated evaluations**.
 
 ## Tech Stack
 
-- **LLM Runtime:** Ollama (OpenAI-compatible API) running open-weights models (e.g., `qwen2.5:7b`)
-- **Database:** PostgreSQL
-- **Observability & Tracing:** Langfuse (self-hosted)
+- **Backend:** Python (FastAPI, Pydantic v2, OpenAI Python SDK)
+- **LLM Runtime:** Native Ollama on macOS (Metal GPU acceleration, OpenAI-compatible API) running open-weights models (e.g., `qwen2.5:7b`)
+- **Database:** PostgreSQL (seeded e-commerce schema: `customers`, `products`, `orders`)
+- **Observability & Tracing:** Structured JSON logging (from Phase 1) + Langfuse (self-hosted via optional Docker Compose profile)
 - **Infrastructure:** Docker & Docker Compose
-- **Backend:** `[Python (FastAPI) / Go]` *(TBD)*
 
 ## Architecture & Roadmap
 
-- [ ] **Phase 1: Local Infrastructure & Provider-Agnostic Client**
-  - Single-command local setup via `docker-compose.yml` (Ollama, PostgreSQL, Langfuse).
-  - OpenAI SDK integration pointing to local Ollama, allowing seamless switching to cloud providers via environment variables.
+- [x] **Phase 1: Local Infrastructure, Domain Seed & Provider-Agnostic Client**
+  - `docker-compose.yml` running PostgreSQL with a reproducible e-commerce seed (`customers`, `products`, `orders`), plus an optional Langfuse profile (`--profile observability`).
+  - OpenAI SDK integration pointing to native Ollama, allowing seamless switching to cloud providers via environment variables.
+  - Baseline structured JSON logging (`request_id`, latency, token usage).
 
 - [ ] **Phase 2: Structured Outputs & Resilience**
-  - Strict JSON Schema enforcement on LLM responses (`temperature=0`).
-  - Retry policies with exponential backoff and validation error handling.
+  - Strict JSON Schema enforcement backed by server-side Pydantic v2 validation (`temperature=0` for low variance, without assuming absolute determinism).
+  - Separate retry strategies: exponential backoff for transient transport failures (`429`, `5xx`, timeouts), and bounded repair retries that feed schema validation errors back to the model.
 
 - [ ] **Phase 3: Safe Tool Calling**
-  - Controlled agent loop executing read-only, parameterized queries against PostgreSQL.
-  - Strict contract layer preventing arbitrary SQL generation or hallucinated data.
+  - Controlled agent loop with a strict `max_steps` cap and a closed set of domain-specific tools (e.g., `get_order_by_id`, `search_products`, `list_customer_orders`) — no arbitrary SQL generation.
+  - Defense-in-depth at the database layer: read-only PostgreSQL role (`SELECT` only), parameterized queries, enforced row `LIMIT`, and low `statement_timeout`.
 
-- [ ] **Phase 4: Observability & Automated Evals**
+- [ ] **Phase 4: Full Observability & Automated Evals**
   - End-to-end request tracing in Langfuse (prompts, tool calls, DB latency, LLM latency, token usage).
-  - Automated evaluation pipeline running against a Golden Set to measure accuracy across prompt or model changes.
+  - Automated `pytest` evaluation pipeline running against an e-commerce Golden Set to measure accuracy and catch regressions across prompt or model changes.
 
 ## Getting Started
 
-*Setup instructions and `docker compose up` commands will be added in Phase 1.*
+### Prerequisites
+
+- **macOS** with **Ollama** installed natively (for Metal GPU acceleration)
+- **Docker** & **Docker Compose**
+- **Python 3.11+**
+
+### 1. Start Native Ollama & Pull Model
+
+```bash
+brew install ollama
+ollama serve
+# In another terminal:
+ollama pull qwen2.5:7b
+```
+
+### 2. Configure Environment & Start PostgreSQL
+
+```bash
+cp .env.example .env
+docker compose up -d
+```
+
+PostgreSQL automatically initializes the `ecommerce` schema (`customers`, `products`, `orders`, `order_items`), the deterministic seed data, the read-only role `llm_readonly`, and a separate `langfuse` database.
+
+> To also start the optional **Langfuse v3** observability stack (`http://localhost:3000`):
+> ```bash
+> docker compose --profile observability up -d
+> ```
+
+### 3. Install Python Dependencies & Run FastAPI
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+uvicorn app.main:app --reload
+```
+
+### 4. Smoke Test & Quality Checks
+
+```bash
+curl -s http://localhost:8000/health | jq
+curl -s -X POST http://localhost:8000/chat \
+  -H "Content-Type: application/json" \
+  -d '{"prompt": "Reply with exactly one word: ready"}' | jq
+
+# Run unit tests and linter
+pytest
+ruff check .
+```
+
+### Switching to a Cloud Provider
+
+Update `.env` without changing any application code:
+
+```env
+LLM_BASE_URL=https://api.openai.com/v1
+LLM_API_KEY=sk-...
+LLM_MODEL=gpt-4o-mini
+```
