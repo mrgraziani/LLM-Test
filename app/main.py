@@ -10,8 +10,9 @@ from pydantic import BaseModel, Field
 
 from app.config import Settings, get_settings
 from app.db import check_database_health
-from app.llm import LLMClient, TokenUsage
+from app.llm import LLMClient, StructuredOutputError, TokenUsage
 from app.logging import configure_logging, request_id_ctx
+from app.schemas import TRIAGE_SYSTEM_PROMPT, OrderTriageResult
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +33,19 @@ class ChatResponse(BaseModel):
     request_id: str
     model: str
     content: str
+    latency_ms: float
+    usage: TokenUsage
+
+
+class TriageRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+
+
+class TriageResponse(BaseModel):
+    request_id: str
+    model: str
+    result: OrderTriageResult
+    attempts: int
     latency_ms: float
     usage: TokenUsage
 
@@ -122,6 +136,38 @@ def create_app(
             content=result.content,
             latency_ms=result.latency_ms,
             usage=result.usage,
+        )
+
+    @app.post("/triage", response_model=TriageResponse)
+    async def triage(payload: TriageRequest, request: Request) -> TriageResponse:
+        client: LLMClient = request.app.state.llm_client
+        req_id = request_id_ctx.get() or ""
+        try:
+            structured = await client.complete_structured(
+                payload.message,
+                response_model=OrderTriageResult,
+                system_prompt=TRIAGE_SYSTEM_PROMPT,
+                temperature=0.0,
+            )
+        except StructuredOutputError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail="LLM failed to produce a valid structured output",
+            ) from exc
+        except OpenAIError as exc:
+            logger.error("llm.provider_error", extra={"error": str(exc)})
+            raise HTTPException(
+                status_code=502,
+                detail="LLM provider request failed",
+            ) from exc
+
+        return TriageResponse(
+            request_id=req_id,
+            model=structured.model,
+            result=structured.parsed,
+            attempts=structured.attempts,
+            latency_ms=structured.latency_ms,
+            usage=structured.usage,
         )
 
     return app

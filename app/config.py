@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     llm_api_key: str = "ollama"
     llm_model: str = "qwen2.5:7b"
     llm_timeout_seconds: float = 30.0
+    llm_max_transport_retries: int = 3
+    llm_backoff_base_seconds: float = 0.5
+    llm_max_repair_retries: int = 2
 
     database_url: str = "postgresql://postgres:postgres@localhost:5432/ecommerce"
     readonly_database_url: str = (

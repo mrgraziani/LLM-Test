@@ -21,7 +21,7 @@ Instead of relying on heavy abstractions, this project focuses on core engineeri
   - OpenAI SDK integration pointing to native Ollama, allowing seamless switching to cloud providers via environment variables.
   - Baseline structured JSON logging (`request_id`, latency, token usage).
 
-- [ ] **Phase 2: Structured Outputs & Resilience**
+- [x] **Phase 2: Structured Outputs & Resilience**
   - Strict JSON Schema enforcement backed by server-side Pydantic v2 validation (`temperature=0` for low variance, without assuming absolute determinism).
   - Separate retry strategies: exponential backoff for transient transport failures (`429`, `5xx`, timeouts), and bounded repair retries that feed schema validation errors back to the model.
 
@@ -80,6 +80,9 @@ curl -s http://localhost:8000/health | jq
 curl -s -X POST http://localhost:8000/chat \
   -H "Content-Type: application/json" \
   -d '{"prompt": "Reply with exactly one word: ready"}' | jq
+curl -s -X POST http://localhost:8000/triage \
+  -H "Content-Type: application/json" \
+  -d '{"message": "Hi, where is my order ORD-1002? I need it urgently!"}' | jq
 
 # Run unit tests and linter
 pytest
