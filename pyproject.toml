@@ -28,6 +28,10 @@ include = ["app*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "-m 'not live_llm'"
+markers = [
+    "live_llm: opt-in integration/eval tests that call the configured live LLM (e.g., native Ollama)",
+]
 
 [tool.ruff]
 line-length = 100

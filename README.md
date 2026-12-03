@@ -73,7 +73,7 @@ pip install -e ".[dev]"
 uvicorn app.main:app --reload
 ```
 
-### 4. Smoke Test & Quality Checks
+### 4. Smoke Test
 
 ```bash
 curl -s http://localhost:8000/health | jq
@@ -83,10 +83,6 @@ curl -s -X POST http://localhost:8000/chat \
 curl -s -X POST http://localhost:8000/triage \
   -H "Content-Type: application/json" \
   -d '{"message": "Hi, where is my order ORD-1002? I need it urgently!"}' | jq
-
-# Run unit tests and linter
-pytest
-ruff check .
 ```
 
 ### Switching to a Cloud Provider
@@ -98,3 +94,29 @@ LLM_BASE_URL=https://api.openai.com/v1
 LLM_API_KEY=sk-...
 LLM_MODEL=gpt-4o-mini
 ```
+
+## Testing & Quality Checks
+
+Tests are split into **fast offline unit tests** (default) and **opt-in live LLM evaluation tests** (`@pytest.mark.live_llm`). Make sure your virtual environment is active (`source .venv/bin/activate`).
+
+- **Offline unit tests only** *(default — fast, no Ollama or Docker required)*:
+  ```bash
+  pytest -v
+  ```
+- **Single test file** *(e.g., Phase 1 or Phase 2 only)*:
+  ```bash
+  pytest tests/test_phase1.py -v
+  pytest tests/test_phase2.py -v
+  ```
+- **Live LLM eval tests only** *(requires native Ollama running via `ollama serve` with `qwen2.5:7b` pulled)*:
+  ```bash
+  pytest -m live_llm -v
+  ```
+- **Full suite — unit + live LLM tests together** *(requires `ollama serve` running)*:
+  ```bash
+  pytest -m "" -v
+  ```
+- **Linter (Ruff):**
+  ```bash
+  ruff check .
+  ```

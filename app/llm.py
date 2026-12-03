@@ -331,7 +331,9 @@ class LLMClient:
                         "content": (
                             "Your previous JSON output failed schema validation:\n"
                             f"{last_error}\n"
-                            "Return ONLY a corrected JSON object matching the required schema."
+                            "Return ONLY a corrected JSON object matching the required schema. "
+                            "If a nullable field failed because the input had an invalid value, "
+                            "set it to null instead of fabricating a value."
                         ),
                     }
                 )
